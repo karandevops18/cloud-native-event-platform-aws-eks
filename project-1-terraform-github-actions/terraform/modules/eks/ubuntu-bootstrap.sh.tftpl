@@ -1,0 +1,11 @@
+#!/bin/bash
+set -euo pipefail
+
+# This script assumes the supplied AMI is an Ubuntu EKS-optimized image
+# that includes /etc/eks/bootstrap.sh for the selected Kubernetes release.
+# Do not enable shell tracing: the bootstrap command contains cluster metadata.
+
+/etc/eks/bootstrap.sh '${cluster_name}' \
+  --apiserver-endpoint '${cluster_endpoint}' \
+  --b64-cluster-ca '${cluster_ca}' \
+  --container-runtime containerd

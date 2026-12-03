@@ -1,0 +1,27 @@
+
+name: AWS OIDC Authentication Test
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  aws-oidc-test:
+    name: Verify AWS OIDC Authentication
+    runs-on: ubuntu-latest
+
+    environment: infra
+
+    steps:
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-infra
+          aws-region: us-east-2
+          role-session-name: GitHubActionsOIDCTest
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
