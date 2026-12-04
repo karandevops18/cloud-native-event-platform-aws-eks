@@ -4,7 +4,7 @@ locals {
   eks_nodegroup_arn    = "arn:aws:eks:us-east-2:${var.aws_account_id}:nodegroup/cloud-native-event-eks/*/*"
   eks_addon_arn        = "arn:aws:eks:us-east-2:${var.aws_account_id}:addon/cloud-native-event-eks/*/*"
   eks_pod_identity_arn = "arn:aws:eks:us-east-2:${var.aws_account_id}:podidentityassociation/cloud-native-event-eks/*"
-  eks_access_entry_arn  = "arn:aws:eks:us-east-2:${var.aws_account_id}:access-entry/cloud-native-event-eks/*"
+  eks_access_entry_arn = "arn:aws:eks:us-east-2:${var.aws_account_id}:access-entry/cloud-native-event-eks/*"
 
   rds_instance_arn     = "arn:aws:rds:us-east-2:${var.aws_account_id}:db:cloud-native-event-platform-postgres"
   rds_subnet_group_arn = "arn:aws:rds:us-east-2:${var.aws_account_id}:subgrp:cloud-native-event-platform-db-subnets"
