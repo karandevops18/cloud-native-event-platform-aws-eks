@@ -1,7 +1,0 @@
-# Template manifest set. The deployment workflow renders environment variables
-# before applying these resources; use the individual YAML files in the workflow.
-resources:
-  - backend-deployment.yaml
-  - backend-service.yaml
-  - frontend-deployment.yaml
-  - frontend-service.yaml
