@@ -125,3 +125,17 @@ jobs:
             "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 
           docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+      - name: Publish deployment image references
+        shell: bash
+        run: |
+          {
+            echo "### Application images pushed"
+            echo ""
+            echo "- Environment: ${{ inputs.environment }}"
+            echo "- Source commit SHA: ${{ github.sha }}"
+            echo "- Backend: ${{ steps.ecr-login.outputs.registry }}/$ECR_REPOSITORY:backend-${{ github.sha }}"
+            echo "- Frontend: ${{ steps.ecr-login.outputs.registry }}/$ECR_REPOSITORY:frontend-${{ github.sha }}"
+            echo ""
+            echo "Use the full source commit SHA above as the image_tag input in Deploy Application to Amazon EKS."
+          } >> "$GITHUB_STEP_SUMMARY"
