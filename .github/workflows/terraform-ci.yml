@@ -52,6 +52,15 @@ jobs:
           - name: Shared Infrastructure
             path: project-1-terraform-github-actions/terraform/environments/shared
 
+          - name: DEV Environment
+            path: project-1-terraform-github-actions/terraform/environments/dev
+
+          - name: STAGE Environment
+            path: project-1-terraform-github-actions/terraform/environments/stage
+
+          - name: PROD Environment
+            path: project-1-terraform-github-actions/terraform/environments/prod
+
           - name: Network Module
             path: project-1-terraform-github-actions/terraform/modules/network
 

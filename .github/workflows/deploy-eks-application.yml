@@ -1,0 +1,170 @@
+name: Deploy Application to Amazon EKS
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Target environment namespace and ECR repository
+        required: true
+        type: choice
+        options:
+          - dev
+          - stage
+          - prod
+      image_tag:
+        description: Full source commit SHA used by Application CI
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: eks-deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+env:
+  AWS_REGION: us-east-2
+  EKS_CLUSTER_NAME: cloud-native-event-eks
+  RDS_INSTANCE_IDENTIFIER: cloud-native-event-platform-postgres
+  AWS_ACCOUNT_ID: "637131561898"
+  K8S_NAMESPACE: ${{ inputs.environment }}
+  IMAGE_TAG: ${{ inputs.image_tag }}
+
+jobs:
+  deploy:
+    name: Deploy to ${{ inputs.environment }}
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install manifest rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext-base
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-${{ inputs.environment }}
+          aws-region: ${{ env.AWS_REGION }}
+          role-session-name: EKSApplicationDeployment
+
+      - name: Verify AWS identity and required image tag
+        shell: bash
+        run: |
+          set -euo pipefail
+          aws sts get-caller-identity
+          [[ "$IMAGE_TAG" =~ ^[0-9a-f]{40}$ ]] || {
+            echo "image_tag must be a 40-character Git commit SHA"
+            exit 1
+          }
+
+      - name: Configure kubectl
+        run: |
+          aws eks update-kubeconfig \
+            --region "$AWS_REGION" \
+            --name "$EKS_CLUSTER_NAME"
+
+      - name: Verify namespace access
+        run: |
+          kubectl get pods --namespace "$K8S_NAMESPACE"
+          kubectl auth can-i create deployments --namespace "$K8S_NAMESPACE"
+          kubectl auth can-i create secrets --namespace "$K8S_NAMESPACE"
+          kubectl auth can-i create services --namespace "$K8S_NAMESPACE"
+          kubectl auth can-i create ingresses.networking.k8s.io --namespace "$K8S_NAMESPACE"
+
+      - name: Retrieve RDS-managed credentials securely
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DB_SECRET_ARN="$(aws rds describe-db-instances \
+            --db-instance-identifier "$RDS_INSTANCE_IDENTIFIER" \
+            --query 'DBInstances[0].MasterUserSecret.SecretArn' \
+            --output text)"
+
+          if [[ -z "$DB_SECRET_ARN" || "$DB_SECRET_ARN" == "None" ]]; then
+            echo "RDS-managed master secret ARN was not found."
+            exit 1
+          fi
+
+          SECRET_JSON="$(aws secretsmanager get-secret-value \
+            --secret-id "$DB_SECRET_ARN" \
+            --query SecretString \
+            --output text)"
+
+          DB_USERNAME="$(jq -r '.username' <<< "$SECRET_JSON")"
+          DB_PASSWORD="$(jq -r '.password' <<< "$SECRET_JSON")"
+          DB_HOST="$(jq -r '.host' <<< "$SECRET_JSON")"
+          DB_PORT="$(jq -r '.port // 5432' <<< "$SECRET_JSON")"
+
+          [[ -n "$DB_USERNAME" && "$DB_USERNAME" != "null" ]]
+          [[ -n "$DB_PASSWORD" && "$DB_PASSWORD" != "null" ]]
+          [[ -n "$DB_HOST" && "$DB_HOST" != "null" ]]
+
+          kubectl create secret generic rds-credentials \
+            --namespace "$K8S_NAMESPACE" \
+            --from-literal=username="$DB_USERNAME" \
+            --from-literal=password="$DB_PASSWORD" \
+            --from-literal=host="$DB_HOST" \
+            --from-literal=port="$DB_PORT" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Render and apply AWS application manifests
+        shell: bash
+        env:
+          ECR_REGISTRY: 637131561898.dkr.ecr.us-east-2.amazonaws.com
+        run: |
+          set -euo pipefail
+          MANIFEST_DIR="project-1-terraform-github-actions/application/kubernetes/aws"
+
+          case "$K8S_NAMESPACE" in
+            dev) export INGRESS_GROUP_ORDER=10 ;;
+            stage) export INGRESS_GROUP_ORDER=20 ;;
+            prod) export INGRESS_GROUP_ORDER=30 ;;
+          esac
+
+          for manifest in \
+            backend-service.yaml \
+            backend-deployment.yaml \
+            frontend-service.yaml \
+            frontend-deployment.yaml \
+            ingress.yaml
+          do
+            envsubst < "$MANIFEST_DIR/$manifest" | kubectl apply -f -
+          done
+
+      - name: Wait for application rollouts
+        run: |
+          kubectl rollout status deployment/backend \
+            --namespace "$K8S_NAMESPACE" --timeout=8m
+          kubectl rollout status deployment/frontend \
+            --namespace "$K8S_NAMESPACE" --timeout=8m
+
+      - name: Verify application resources and external endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          kubectl get deployments,pods,services \
+            --namespace "$K8S_NAMESPACE" -o wide
+
+          for attempt in $(seq 1 30); do
+            HOSTNAME="$(kubectl get ingress event-platform \
+              --namespace "$K8S_NAMESPACE" \
+              -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
+            if [[ -n "$HOSTNAME" ]]; then
+              echo "Application load balancer hostname: $HOSTNAME"
+              exit 0
+            fi
+            sleep 10
+          done
+
+          echo "Frontend LoadBalancer hostname is not assigned yet."
+          kubectl describe ingress event-platform --namespace "$K8S_NAMESPACE"
+          exit 1
