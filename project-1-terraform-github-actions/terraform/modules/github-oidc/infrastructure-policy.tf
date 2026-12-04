@@ -472,7 +472,9 @@ data "aws_iam_policy_document" "eks_management" {
     actions = [
       "eks:DeleteAccessEntry",
       "eks:DescribeAccessEntry",
-      "eks:UpdateAccessEntry"
+      "eks:UpdateAccessEntry",
+      "eks:TagResource",
+      "eks:UntagResource"
     ]
 
     resources = [
@@ -540,7 +542,8 @@ data "aws_iam_policy_document" "eks_management" {
     ]
 
     resources = [
-      local.eks_pod_identity_arn
+      local.eks_pod_identity_arn,
+      local.eks_access_entry_arn
     ]
 
     condition {
