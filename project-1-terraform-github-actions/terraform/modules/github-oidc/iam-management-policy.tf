@@ -10,7 +10,7 @@ locals {
   ]
 
   # Only the ALB Controller customer-managed policy is managed here
-  alb_controller_policy_arn = "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-7-0"
+  alb_controller_policy_arn = "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-6-3"
 
   # Approved policies attachable to EKS service roles
   approved_role_policy_arns = [
@@ -19,7 +19,7 @@ locals {
     "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly",
     "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
     "arn:aws:iam::aws:policy/AmazonEBSCSIDriverPolicyV2",
-    "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-7-0"
+    "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-6-3"
   ]
 
   # Exact roles allowed for iam:PassRole
