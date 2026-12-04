@@ -22,9 +22,25 @@ The GitHub Environments `infra`, `dev`, `stage`, and `prod` must exist. The OIDC
 
 ## Ordered deployment procedure
 
+### 0. Refresh the existing GitHub OIDC foundation once
+
+The infra role's restricted Terraform state policy must include the GitHub OIDC state object as well as shared, DEV, STAGE and PROD. This PR updates that allow-list and the infra role's IAM/EKS permissions.
+
+Because the current infra role policy may not yet permit reading its own GitHub OIDC state object, perform this one-time policy refresh using the same already-configured AWS administrator CLI identity that originally bootstrapped GitHub OIDC:
+
+```bash
+aws sts get-caller-identity
+cd project-1-terraform-github-actions/terraform/environments/github-oidc
+terraform init
+terraform plan
+terraform apply
+```
+
+Review the plan carefully. This step updates the existing OIDC role/policy foundation and state-access permissions; it does not create the VPC, EKS cluster, RDS, NAT Gateway or ALB. After it succeeds, subsequent Terraform workflows can use the restricted `infra` OIDC role to read the OIDC state.
+
 ### 1. Merge readiness PR
 
-Merge the reviewed `deployment-readiness` branch into `main`. Confirm Terraform CI passes before creating AWS resources.
+Merge the reviewed `deployment-readiness` branch into `main` after CI passes. Do not start shared AWS infrastructure before the OIDC foundation refresh succeeds.
 
 ### 2. Deploy shared infrastructure
 
