@@ -34,7 +34,7 @@ jobs:
       TF_INPUT: false
       TF_VAR_ubuntu_ami_id: ${{ vars.UBUNTU_AMI_ID }}
       TF_VAR_rds_engine_version: ${{ vars.RDS_ENGINE_VERSION }}
-      TF_VAR_eks_public_access_cidrs: ${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}
+      TF_VAR_eks_public_access_cidrs: '["${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}"]'
 
     steps:
       - name: Checkout repository
