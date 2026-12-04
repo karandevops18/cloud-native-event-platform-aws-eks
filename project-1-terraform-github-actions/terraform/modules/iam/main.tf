@@ -261,7 +261,7 @@ resource "aws_iam_policy" "load_balancer_controller" {
   description = "AWS Load Balancer Controller v3.7.1 permissions."
 
   policy = file(
-    "${path.module}/policies/aws-load-balancer-controller-v3.7.1.json"
+    "${path.module}/policies/aws-load-balancer-controller-v3.6.3.json"
   )
 
   tags = var.tags
