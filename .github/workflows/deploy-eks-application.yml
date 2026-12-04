@@ -43,6 +43,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      - name: Install manifest rendering tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gettext-base
+
       - name: Configure AWS credentials using OIDC
         uses: aws-actions/configure-aws-credentials@v4
         with:
@@ -68,7 +73,7 @@ jobs:
 
       - name: Verify namespace access
         run: |
-          kubectl get namespace "$K8S_NAMESPACE"
+          kubectl get pods --namespace "$K8S_NAMESPACE"
           kubectl auth can-i create deployments --namespace "$K8S_NAMESPACE"
           kubectl auth can-i create secrets --namespace "$K8S_NAMESPACE"
           kubectl auth can-i create services --namespace "$K8S_NAMESPACE"
