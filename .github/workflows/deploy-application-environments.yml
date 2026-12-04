@@ -1,0 +1,72 @@
+name: Provision DEV STAGE PROD EKS Environments
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply environment IAM, EKS access, namespace and RBAC resources
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: application-environments
+  cancel-in-progress: false
+
+jobs:
+  provision-environments:
+    name: Terraform ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    environment: infra
+    strategy:
+      fail-fast: false
+      matrix:
+        environment:
+          - dev
+          - stage
+          - prod
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using infra OIDC role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-infra
+          aws-region: us-east-2
+          role-session-name: TerraformEnvironmentProvisioning
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
+        run: terraform validate
+
+      - name: Terraform Plan
+        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Terraform Apply
+        if: ${{ inputs.apply }}
+        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
+        run: terraform apply -input=false -auto-approve tfplan
