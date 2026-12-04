@@ -121,7 +121,7 @@ resource "aws_iam_role_policy" "dev_runtime_access" {
         Effect   = "Allow"
         Action   = ["eks:DescribeCluster"]
         Resource = data.terraform_remote_state.shared.outputs.eks_cluster_arn
-      }
+      },
       {
         Sid      = "DescribeSharedRDSInstance"
         Effect   = "Allow"
