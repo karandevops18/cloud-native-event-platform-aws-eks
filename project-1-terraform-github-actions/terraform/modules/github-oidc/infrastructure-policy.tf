@@ -4,6 +4,7 @@ locals {
   eks_nodegroup_arn    = "arn:aws:eks:us-east-2:${var.aws_account_id}:nodegroup/cloud-native-event-eks/*/*"
   eks_addon_arn        = "arn:aws:eks:us-east-2:${var.aws_account_id}:addon/cloud-native-event-eks/*/*"
   eks_pod_identity_arn = "arn:aws:eks:us-east-2:${var.aws_account_id}:podidentityassociation/cloud-native-event-eks/*"
+  eks_access_entry_arn  = "arn:aws:eks:us-east-2:${var.aws_account_id}:access-entry/cloud-native-event-eks/*"
 
   rds_instance_arn     = "arn:aws:rds:us-east-2:${var.aws_account_id}:db:cloud-native-event-platform-postgres"
   rds_subnet_group_arn = "arn:aws:rds:us-east-2:${var.aws_account_id}:subgrp:cloud-native-event-platform-db-subnets"
@@ -432,6 +433,69 @@ data "aws_iam_policy_document" "eks_management" {
 
     resources = [
       local.eks_addon_arn
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = ["us-east-2"]
+    }
+  }
+
+  # -------------------------------------------------------
+  # EKS ACCESS ENTRIES FOR DEV / STAGE / PROD DEPLOYER ROLES
+  # -------------------------------------------------------
+
+  statement {
+    sid    = "CreateProjectEnvironmentAccessEntries"
+    effect = "Allow"
+
+    actions = [
+      "eks:CreateAccessEntry"
+    ]
+
+    resources = [
+      local.eks_cluster_arn
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = ["us-east-2"]
+    }
+  }
+
+  statement {
+    sid    = "ManageProjectEnvironmentAccessEntries"
+    effect = "Allow"
+
+    actions = [
+      "eks:DeleteAccessEntry",
+      "eks:DescribeAccessEntry",
+      "eks:UpdateAccessEntry"
+    ]
+
+    resources = [
+      local.eks_access_entry_arn
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "aws:RequestedRegion"
+      values   = ["us-east-2"]
+    }
+  }
+
+  statement {
+    sid    = "ListProjectEnvironmentAccessEntries"
+    effect = "Allow"
+
+    actions = [
+      "eks:ListAccessEntries"
+    ]
+
+    resources = [
+      local.eks_cluster_arn
     ]
 
     condition {
