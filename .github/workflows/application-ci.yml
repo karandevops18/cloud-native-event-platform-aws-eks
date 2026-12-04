@@ -109,7 +109,7 @@ jobs:
       - name: Push Backend Image
         env:
           REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: backend-${{ github.sha }}-${{ github.run_id }}
+          IMAGE_TAG: backend-${{ github.sha }}
         run: |
           docker tag event-platform-backend:${{ github.sha }} \
             "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
@@ -119,7 +119,7 @@ jobs:
       - name: Push Frontend Image
         env:
           REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: frontend-${{ github.sha }}-${{ github.run_id }}
+          IMAGE_TAG: frontend-${{ github.sha }}
         run: |
           docker tag event-platform-frontend:${{ github.sha }} \
             "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
