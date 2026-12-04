@@ -1,0 +1,32 @@
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: frontend
+  namespace: secure-event
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: frontend
+
+  template:
+    metadata:
+      labels:
+        app: frontend
+
+    spec:
+      containers:
+        - name: frontend
+          image: secure-event-frontend:v2
+          imagePullPolicy: Never
+
+          ports:
+            - containerPort: 80
+
+          env:
+            - name: BACKEND_HOST
+              value: backend-service
