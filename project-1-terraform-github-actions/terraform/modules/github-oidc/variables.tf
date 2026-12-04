@@ -73,12 +73,12 @@ variable "terraform_state_bucket_name" {
 }
 
 variable "terraform_state_keys" {
-  description = "Exact S3 object keys for approved shared, dev, stage, and prod Terraform states."
+  description = "Exact S3 object keys for GitHub OIDC, shared, dev, stage, and prod Terraform states."
   type        = set(string)
 
   validation {
     condition = (
-      length(var.terraform_state_keys) == 4 &&
+      length(var.terraform_state_keys) == 5 &&
       var.terraform_state_keys == toset([
         "cloud-native-event-platform/shared/terraform.tfstate",
         "cloud-native-event-platform/dev/terraform.tfstate",
@@ -87,7 +87,7 @@ variable "terraform_state_keys" {
       ])
     )
 
-    error_message = "terraform_state_keys must contain exactly the approved shared, dev, stage, and prod state keys."
+    error_message = "terraform_state_keys must contain exactly the approved GitHub OIDC, shared, dev, stage, and prod state keys."
   }
 }
 
