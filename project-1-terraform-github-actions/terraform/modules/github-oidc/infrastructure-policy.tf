@@ -743,6 +743,7 @@ data "aws_iam_policy_document" "data_services_management" {
     effect = "Allow"
 
     actions = [
+      "rds:DescribeDBEngineVersions",
       "rds:DescribeDBInstances",
       "rds:DescribeDBSubnetGroups",
       "rds:ListTagsForResource"
