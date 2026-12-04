@@ -76,6 +76,38 @@ jobs:
             exit 1
           }
 
+      - name: Verify Ubuntu EKS AMI metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          AMI_DATA="$(aws ec2 describe-images \
+            --region us-east-2 \
+            --image-ids "$TF_VAR_ubuntu_ami_id" \
+            --query 'Images[0].[OwnerId,State,Architecture,Name]' \
+            --output text)"
+
+          read -r AMI_OWNER AMI_STATE AMI_ARCH AMI_NAME <<< "$AMI_DATA"
+
+          [[ "$AMI_OWNER" == "099720109477" ]] || {
+            echo "AMI is not owned by Canonical: $AMI_OWNER"
+            exit 1
+          }
+          [[ "$AMI_STATE" == "available" ]] || {
+            echo "AMI is not available: $AMI_STATE"
+            exit 1
+          }
+          [[ "$AMI_ARCH" == "x86_64" ]] || {
+            echo "Expected x86_64 AMI, received: $AMI_ARCH"
+            exit 1
+          }
+          [[ "$AMI_NAME" == *eks* && "$AMI_NAME" == *1.37* ]] || {
+            echo "AMI name must identify an EKS-optimized Kubernetes 1.37 image: $AMI_NAME"
+            exit 1
+          }
+
+          echo "AMI metadata checks passed: $AMI_NAME"
+
       - name: Terraform Init
         run: terraform init -input=false
 
