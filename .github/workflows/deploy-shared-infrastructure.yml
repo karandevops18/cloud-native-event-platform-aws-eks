@@ -127,6 +127,37 @@ jobs:
 
           echo "PostgreSQL engine version is available: $TF_VAR_rds_engine_version"
 
+      - name: Verify pinned EKS add-on versions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          check_addon_version() {
+            local addon_name="$1"
+            local expected_version="$2"
+
+            local available
+            available="$(aws eks describe-addon-versions \
+              --region us-east-2 \
+              --kubernetes-version 1.37 \
+              --addon-name "$addon_name" \
+              --output json | jq -r --arg version "$expected_version" \
+              '[.addons[].addonVersions[].addonVersion] | any(. == $version)')"
+
+            [[ "$available" == "true" ]] || {
+              echo "Unsupported add-on version for Kubernetes 1.37: $addon_name $expected_version"
+              exit 1
+            }
+
+            echo "Verified $addon_name $expected_version"
+          }
+
+          check_addon_version vpc-cni v1.22.4-eksbuild.14
+          check_addon_version coredns v1.14.7-eksbuild.35
+          check_addon_version kube-proxy v1.37.0-eksbuild.39
+          check_addon_version aws-ebs-csi-driver v1.69.0-eksbuild.1
+          check_addon_version eks-pod-identity-agent v1.4.1-eksbuild.3
+
       - name: Terraform Init
         run: terraform init -input=false
 
