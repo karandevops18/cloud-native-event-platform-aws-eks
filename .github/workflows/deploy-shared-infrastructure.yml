@@ -108,6 +108,25 @@ jobs:
 
           echo "AMI metadata checks passed: $AMI_NAME"
 
+      - name: Verify PostgreSQL engine version in target region
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MATCH_COUNT="$(aws rds describe-db-engine-versions \
+            --region us-east-2 \
+            --engine postgres \
+            --engine-version "$TF_VAR_rds_engine_version" \
+            --query 'length(DBEngineVersions)' \
+            --output text)"
+
+          [[ "$MATCH_COUNT" -gt 0 ]] || {
+            echo "PostgreSQL version $TF_VAR_rds_engine_version is not available in us-east-2."
+            exit 1
+          }
+
+          echo "PostgreSQL engine version is available: $TF_VAR_rds_engine_version"
+
       - name: Terraform Init
         run: terraform init -input=false
 
