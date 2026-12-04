@@ -257,7 +257,7 @@ resource "aws_iam_role" "load_balancer_controller" {
 }
 
 resource "aws_iam_policy" "load_balancer_controller" {
-  name        = "${var.project_name}-alb-controller-v3-7-1"
+  name        = "${var.project_name}-alb-controller-v3-6-3"
   description = "AWS Load Balancer Controller v3.7.1 permissions."
 
   policy = file(
