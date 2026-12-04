@@ -1,0 +1,90 @@
+
+name: Deploy Shared AWS Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: "Apply the Terraform plan and create AWS resources"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: shared-infrastructure
+  cancel-in-progress: false
+
+jobs:
+  deploy-shared:
+    name: Plan and Deploy Shared Infrastructure
+    runs-on: ubuntu-latest
+
+    environment: infra
+
+    defaults:
+      run:
+        working-directory: project-1-terraform-github-actions/terraform/environments/shared
+
+    env:
+      TF_IN_AUTOMATION: true
+      TF_INPUT: false
+      TF_VAR_ubuntu_ami_id: ${{ vars.UBUNTU_AMI_ID }}
+      TF_VAR_rds_engine_version: ${{ vars.RDS_ENGINE_VERSION }}
+      TF_VAR_eks_public_access_cidrs: ${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using OIDC
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-infra
+          aws-region: us-east-2
+          role-session-name: GitHubActionsSharedInfra
+
+      - name: Verify AWS identity
+        run: aws sts get-caller-identity
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Validate required configuration
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -n "$TF_VAR_ubuntu_ami_id" || {
+            echo "Missing GitHub repository variable: UBUNTU_AMI_ID"
+            exit 1
+          }
+
+          test -n "$TF_VAR_rds_engine_version" || {
+            echo "Missing GitHub repository variable: RDS_ENGINE_VERSION"
+            exit 1
+          }
+
+          test -n "$TF_VAR_eks_public_access_cidrs" || {
+            echo "Missing GitHub repository variable: EKS_PUBLIC_ACCESS_CIDRS"
+            exit 1
+          }
+
+      - name: Terraform Init
+        run: terraform init -input=false
+
+      - name: Terraform Validate
+        run: terraform validate
+
+      - name: Terraform Plan
+        run: terraform plan -input=false -out=tfplan
+
+      - name: Terraform Apply
+        if: ${{ inputs.apply }}
+        run: terraform apply -input=false -auto-approve tfplan
