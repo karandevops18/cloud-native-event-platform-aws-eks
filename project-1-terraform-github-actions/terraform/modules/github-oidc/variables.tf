@@ -80,6 +80,7 @@ variable "terraform_state_keys" {
     condition = (
       length(var.terraform_state_keys) == 5 &&
       var.terraform_state_keys == toset([
+        "cloud-native-event-platform/github-oidc/terraform.tfstate",
         "cloud-native-event-platform/shared/terraform.tfstate",
         "cloud-native-event-platform/dev/terraform.tfstate",
         "cloud-native-event-platform/stage/terraform.tfstate",
