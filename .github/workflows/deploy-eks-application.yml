@@ -123,11 +123,18 @@ jobs:
           set -euo pipefail
           MANIFEST_DIR="project-1-terraform-github-actions/application/kubernetes/aws"
 
+          case "$K8S_NAMESPACE" in
+            dev) export INGRESS_GROUP_ORDER=10 ;;
+            stage) export INGRESS_GROUP_ORDER=20 ;;
+            prod) export INGRESS_GROUP_ORDER=30 ;;
+          esac
+
           for manifest in \
             backend-service.yaml \
             backend-deployment.yaml \
             frontend-service.yaml \
-            frontend-deployment.yaml
+            frontend-deployment.yaml \
+            ingress.yaml
           do
             envsubst < "$MANIFEST_DIR/$manifest" | kubectl apply -f -
           done
@@ -147,7 +154,7 @@ jobs:
             --namespace "$K8S_NAMESPACE" -o wide
 
           for attempt in $(seq 1 30); do
-            HOSTNAME="$(kubectl get service frontend-service \
+            HOSTNAME="$(kubectl get ingress event-platform \
               --namespace "$K8S_NAMESPACE" \
               -o jsonpath='{.status.loadBalancer.ingress[0].hostname}')"
             if [[ -n "$HOSTNAME" ]]; then
@@ -158,5 +165,5 @@ jobs:
           done
 
           echo "Frontend LoadBalancer hostname is not assigned yet."
-          kubectl describe service frontend-service --namespace "$K8S_NAMESPACE"
+          kubectl describe ingress event-platform --namespace "$K8S_NAMESPACE"
           exit 1
