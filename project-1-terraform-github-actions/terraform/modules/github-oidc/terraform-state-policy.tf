@@ -1,4 +1,3 @@
-
 data "aws_iam_policy_document" "terraform_state_access" {
   statement {
     sid    = "GetTerraformStateBucketLocation"
@@ -14,7 +13,7 @@ data "aws_iam_policy_document" "terraform_state_access" {
   }
 
   statement {
-    sid    = "ListSharedTerraformState"
+    sid    = "ListApprovedTerraformStates"
     effect = "Allow"
 
     actions = [
@@ -29,15 +28,17 @@ data "aws_iam_policy_document" "terraform_state_access" {
       test     = "StringLike"
       variable = "s3:prefix"
 
-      values = [
-        var.terraform_state_key,
-        "${var.terraform_state_key}.tflock"
-      ]
+      values = flatten([
+        for key in var.terraform_state_keys : [
+          key,
+          "${key}.tflock"
+        ]
+      ])
     }
   }
 
   statement {
-    sid    = "ReadAndWriteSharedTerraformState"
+    sid    = "ReadAndWriteApprovedTerraformStates"
     effect = "Allow"
 
     actions = [
@@ -46,12 +47,13 @@ data "aws_iam_policy_document" "terraform_state_access" {
     ]
 
     resources = [
-      "arn:aws:s3:::${var.terraform_state_bucket_name}/${var.terraform_state_key}"
+      for key in var.terraform_state_keys :
+      "arn:aws:s3:::${var.terraform_state_bucket_name}/${key}"
     ]
   }
 
   statement {
-    sid    = "ManageSharedTerraformStateLock"
+    sid    = "ManageApprovedTerraformStateLocks"
     effect = "Allow"
 
     actions = [
@@ -61,7 +63,8 @@ data "aws_iam_policy_document" "terraform_state_access" {
     ]
 
     resources = [
-      "arn:aws:s3:::${var.terraform_state_bucket_name}/${var.terraform_state_key}.tflock"
+      for key in var.terraform_state_keys :
+      "arn:aws:s3:::${var.terraform_state_bucket_name}/${key}.tflock"
     ]
   }
 }

@@ -157,13 +157,13 @@ variable "coredns_addon_version" {
 variable "kube_proxy_addon_version" {
   description = "kube-proxy EKS add-on version."
   type        = string
-  default     = "v1.36.0-eksbuild.65"
+  default     = "v1.37.0-eksbuild.39"
 }
 
 variable "ebs_csi_addon_version" {
   description = "Amazon EBS CSI Driver EKS add-on version."
   type        = string
-  default     = "v1.68.1-eksbuild.1"
+  default     = "v1.69.0-eksbuild.1"
 }
 
 variable "pod_identity_agent_addon_version" {

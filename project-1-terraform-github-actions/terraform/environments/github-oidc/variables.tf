@@ -28,6 +28,28 @@ variable "github_repository" {
   default     = "karandevops18/cloud-native-event-platform-aws-eks"
 }
 
+variable "github_repository_owner_id" {
+  description = "Immutable numeric ID of the GitHub repository owner."
+  type        = string
+  default     = "193510434"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_owner_id))
+    error_message = "github_repository_owner_id must contain only numeric digits."
+  }
+}
+
+variable "github_repository_id" {
+  description = "Immutable numeric ID of the GitHub repository."
+  type        = string
+  default     = "1479120128"
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "github_repository_id must contain only numeric digits."
+  }
+}
+
 variable "github_environments" {
   description = "GitHub Environments permitted to assume AWS roles."
   type        = set(string)
@@ -40,10 +62,16 @@ variable "terraform_state_bucket_name" {
   default     = "cloud-native-event-platform-tfstate-637131561898-us-east-2"
 }
 
-variable "shared_terraform_state_key" {
-  description = "Exact S3 object key for the shared infrastructure Terraform state."
-  type        = string
-  default     = "cloud-native-event-platform/shared/terraform.tfstate"
+variable "terraform_state_keys" {
+  description = "Exact S3 object keys accessible to the GitHub Actions infra role."
+  type        = set(string)
+
+  default = [
+    "cloud-native-event-platform/shared/terraform.tfstate",
+    "cloud-native-event-platform/dev/terraform.tfstate",
+    "cloud-native-event-platform/stage/terraform.tfstate",
+    "cloud-native-event-platform/prod/terraform.tfstate"
+  ]
 }
 
 variable "common_tags" {

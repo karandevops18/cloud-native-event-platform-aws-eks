@@ -16,6 +16,26 @@ variable "github_repository" {
   }
 }
 
+variable "github_repository_owner_id" {
+  description = "Immutable numeric ID of the GitHub repository owner."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_owner_id))
+    error_message = "github_repository_owner_id must contain only numeric digits."
+  }
+}
+
+variable "github_repository_id" {
+  description = "Immutable numeric ID of the GitHub repository."
+  type        = string
+
+  validation {
+    condition     = can(regex("^[0-9]+$", var.github_repository_id))
+    error_message = "github_repository_id must contain only numeric digits."
+  }
+}
+
 variable "github_environments" {
   description = "GitHub Environments permitted to assume dedicated AWS roles."
   type        = set(string)
@@ -42,7 +62,6 @@ variable "tags" {
   default     = {}
 }
 
-
 variable "terraform_state_bucket_name" {
   description = "S3 bucket containing the shared Terraform state."
   type        = string
@@ -53,16 +72,22 @@ variable "terraform_state_bucket_name" {
   }
 }
 
-variable "terraform_state_key" {
-  description = "Exact S3 object key for the shared Terraform state."
-  type        = string
+variable "terraform_state_keys" {
+  description = "Exact S3 object keys for approved shared, dev, stage, and prod Terraform states."
+  type        = set(string)
 
   validation {
     condition = (
-      length(trimspace(var.terraform_state_key)) > 0 &&
-      !startswith(var.terraform_state_key, "/")
+      length(var.terraform_state_keys) == 4 &&
+      var.terraform_state_keys == toset([
+        "cloud-native-event-platform/shared/terraform.tfstate",
+        "cloud-native-event-platform/dev/terraform.tfstate",
+        "cloud-native-event-platform/stage/terraform.tfstate",
+        "cloud-native-event-platform/prod/terraform.tfstate"
+      ])
     )
-    error_message = "terraform_state_key must be a non-empty S3 key without a leading slash."
+
+    error_message = "terraform_state_keys must contain exactly the approved shared, dev, stage, and prod state keys."
   }
 }
 

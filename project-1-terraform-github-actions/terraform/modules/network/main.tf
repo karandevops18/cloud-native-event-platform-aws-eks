@@ -1,8 +1,7 @@
+
 data "aws_availability_zones" "available" {
   state = "available"
 }
-
-data "aws_region" "current" {}
 
 locals {
   # The project intentionally uses the first two available AZs in the region.
@@ -14,26 +13,31 @@ locals {
       az   = local.azs[0]
       tier = "public"
     }
+
     public-b = {
       cidr = "10.20.1.0/24"
       az   = local.azs[1]
       tier = "public"
     }
+
     private-app-a = {
       cidr = "10.20.16.0/20"
       az   = local.azs[0]
       tier = "private-app"
     }
+
     private-app-b = {
       cidr = "10.20.32.0/20"
       az   = local.azs[1]
       tier = "private-app"
     }
+
     private-db-a = {
       cidr = "10.20.48.0/24"
       az   = local.azs[0]
       tier = "private-db"
     }
+
     private-db-b = {
       cidr = "10.20.49.0/24"
       az   = local.azs[1]
@@ -48,7 +52,10 @@ locals {
         Name = "${var.project_name}-${key}"
         Tier = subnet.tier
       },
-      contains(["public-a", "public-b", "private-app-a", "private-app-b"], key) ? {
+      contains(
+        ["public-a", "public-b", "private-app-a", "private-app-b"],
+        key
+        ) ? {
         "kubernetes.io/cluster/${var.cluster_name}" = "shared"
       } : {},
       subnet.tier == "public" ? {
@@ -61,6 +68,10 @@ locals {
   }
 }
 
+# ---------------------------------------------------------
+# VPC
+# ---------------------------------------------------------
+
 resource "aws_vpc" "this" {
   cidr_block           = var.vpc_cidr
   enable_dns_support   = true
@@ -72,30 +83,8 @@ resource "aws_vpc" "this" {
 }
 
 # ---------------------------------------------------------
-# EKS AUTH API - VPC ENDPOINT SECURITY GROUP
+# INTERNET GATEWAY
 # ---------------------------------------------------------
-
-resource "aws_security_group" "eks_auth_endpoint" {
-  name_prefix = "${var.project_name}-eks-auth-endpoint-"
-  description = "Allow private EKS worker subnets to access the EKS Auth API."
-  vpc_id      = aws_vpc.this.id
-
-  ingress {
-    description = "HTTPS access from private application subnets."
-    from_port   = 443
-    to_port     = 443
-    protocol    = "tcp"
-
-    cidr_blocks = [
-      aws_subnet.this["private-app-a"].cidr_block,
-      aws_subnet.this["private-app-b"].cidr_block
-    ]
-  }
-
-  tags = merge(var.tags, {
-    Name = "${var.project_name}-eks-auth-endpoint-sg"
-  })
-}
 
 resource "aws_internet_gateway" "this" {
   vpc_id = aws_vpc.this.id
@@ -104,6 +93,10 @@ resource "aws_internet_gateway" "this" {
     Name = "${var.project_name}-igw"
   })
 }
+
+# ---------------------------------------------------------
+# SUBNETS
+# ---------------------------------------------------------
 
 resource "aws_subnet" "this" {
   for_each = local.subnet_definitions
@@ -115,6 +108,12 @@ resource "aws_subnet" "this" {
 
   tags = local.subnet_tags[each.key]
 }
+
+# ---------------------------------------------------------
+# NAT GATEWAY AND ELASTIC IP
+# Single NAT Gateway for cost optimization.
+# Both private application subnets use this NAT Gateway.
+# ---------------------------------------------------------
 
 resource "aws_eip" "nat" {
   domain = "vpc"
@@ -128,12 +127,18 @@ resource "aws_nat_gateway" "this" {
   allocation_id = aws_eip.nat.id
   subnet_id     = aws_subnet.this["public-a"].id
 
-  depends_on = [aws_internet_gateway.this]
+  depends_on = [
+    aws_internet_gateway.this
+  ]
 
   tags = merge(var.tags, {
     Name = "${var.project_name}-nat"
   })
 }
+
+# ---------------------------------------------------------
+# PUBLIC ROUTE TABLE
+# ---------------------------------------------------------
 
 resource "aws_route_table" "public" {
   vpc_id = aws_vpc.this.id
@@ -148,6 +153,11 @@ resource "aws_route_table" "public" {
   })
 }
 
+# ---------------------------------------------------------
+# PRIVATE APPLICATION ROUTE TABLE
+# Uses the single NAT Gateway in AZ-A.
+# ---------------------------------------------------------
+
 resource "aws_route_table" "private" {
   vpc_id = aws_vpc.this.id
 
@@ -161,6 +171,11 @@ resource "aws_route_table" "private" {
   })
 }
 
+# ---------------------------------------------------------
+# PRIVATE DATABASE ROUTE TABLE
+# No default internet route.
+# ---------------------------------------------------------
+
 resource "aws_route_table" "database" {
   vpc_id = aws_vpc.this.id
 
@@ -168,6 +183,10 @@ resource "aws_route_table" "database" {
     Name = "${var.project_name}-database-rt"
   })
 }
+
+# ---------------------------------------------------------
+# PUBLIC SUBNET ROUTE TABLE ASSOCIATIONS
+# ---------------------------------------------------------
 
 resource "aws_route_table_association" "public" {
   for_each = {
@@ -179,6 +198,10 @@ resource "aws_route_table_association" "public" {
   route_table_id = aws_route_table.public.id
 }
 
+# ---------------------------------------------------------
+# PRIVATE APPLICATION SUBNET ROUTE TABLE ASSOCIATIONS
+# ---------------------------------------------------------
+
 resource "aws_route_table_association" "private" {
   for_each = {
     for key, subnet in local.subnet_definitions : key => subnet
@@ -189,6 +212,10 @@ resource "aws_route_table_association" "private" {
   route_table_id = aws_route_table.private.id
 }
 
+# ---------------------------------------------------------
+# PRIVATE DATABASE SUBNET ROUTE TABLE ASSOCIATIONS
+# ---------------------------------------------------------
+
 resource "aws_route_table_association" "database" {
   for_each = {
     for key, subnet in local.subnet_definitions : key => subnet
@@ -197,29 +224,4 @@ resource "aws_route_table_association" "database" {
 
   subnet_id      = aws_subnet.this[each.key].id
   route_table_id = aws_route_table.database.id
-}
-
-
-# ---------------------------------------------------------
-# EKS AUTH API - PRIVATE INTERFACE VPC ENDPOINT
-# ---------------------------------------------------------
-
-resource "aws_vpc_endpoint" "eks_auth" {
-  vpc_id              = aws_vpc.this.id
-  service_name        = "com.amazonaws.${data.aws_region.current.region}.eks-auth"
-  vpc_endpoint_type   = "Interface"
-  private_dns_enabled = true
-
-  subnet_ids = [
-    aws_subnet.this["private-app-a"].id,
-    aws_subnet.this["private-app-b"].id
-  ]
-
-  security_group_ids = [
-    aws_security_group.eks_auth_endpoint.id
-  ]
-
-  tags = merge(var.tags, {
-    Name = "${var.project_name}-eks-auth-endpoint"
-  })
 }

@@ -1,0 +1,11 @@
+# AWS Deployment Configuration
+aws_region = "us-east-2"
+
+# EKS Configuration
+kubernetes_version = "1.37"
+ubuntu_ami_id      = "ami-0627bd856a7dba7de"
+
+# RDS Configuration
+rds_engine_version = "17.12"
+rds_instance_class = "db.t4g.micro"
+rds_allocated_storage = 20

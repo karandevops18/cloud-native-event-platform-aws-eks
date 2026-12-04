@@ -1,15 +1,14 @@
-
 module "github_oidc" {
   source = "../../modules/github-oidc"
 
-  project_name                = var.project_name
-  github_repository           = var.github_repository
-  github_environments         = var.github_environments
-  terraform_state_bucket_name = var.terraform_state_bucket_name
+  project_name               = var.project_name
+  github_repository          = var.github_repository
+  github_repository_owner_id = var.github_repository_owner_id
+  github_repository_id       = var.github_repository_id
+  github_environments        = var.github_environments
 
-  # Policy A must access the SHARED infrastructure state.
-  # This is intentionally different from this root's backend key.
-  terraform_state_key = var.shared_terraform_state_key
+  terraform_state_bucket_name = var.terraform_state_bucket_name
+  terraform_state_keys        = var.terraform_state_keys
 
   aws_account_id = var.aws_account_id
   tags           = var.common_tags

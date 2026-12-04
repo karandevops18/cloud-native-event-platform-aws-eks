@@ -23,6 +23,7 @@ jobs:
   terraform-format:
     name: Terraform Format Check
     runs-on: ubuntu-latest
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -45,11 +46,29 @@ jobs:
           - name: Bootstrap
             path: project-1-terraform-github-actions/terraform/bootstrap
 
-          - name: GitHub OIDC
+          - name: GitHub OIDC Environment
             path: project-1-terraform-github-actions/terraform/environments/github-oidc
 
           - name: Shared Infrastructure
             path: project-1-terraform-github-actions/terraform/environments/shared
+
+          - name: Network Module
+            path: project-1-terraform-github-actions/terraform/modules/network
+
+          - name: IAM Module
+            path: project-1-terraform-github-actions/terraform/modules/iam
+
+          - name: EKS Module
+            path: project-1-terraform-github-actions/terraform/modules/eks
+
+          - name: RDS Module
+            path: project-1-terraform-github-actions/terraform/modules/rds
+
+          - name: ECR Module
+            path: project-1-terraform-github-actions/terraform/modules/ecr
+
+          - name: GitHub OIDC Module
+            path: project-1-terraform-github-actions/terraform/modules/github-oidc
 
     defaults:
       run:
