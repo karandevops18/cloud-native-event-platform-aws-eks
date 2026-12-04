@@ -95,6 +95,6 @@ Do not destroy the shared infrastructure before deleting the environment roots.
 - The custom Ubuntu AMI must be verified against the selected EKS Kubernetes version and bootstrap script before apply.
 - Confirm the shared GitHub Actions role has the required Terraform state S3 access and permissions to create EKS, VPC, IAM, RDS and ECR resources.
 - Confirm the `infra` role is the EKS cluster creator/admin identity; the shared workflow uses it to install the cluster-scoped AWS Load Balancer Controller.
-- The current frontend Service creates a Network Load Balancer per environment. It is not yet a single shared ALB architecture.
+- The three environment Ingress resources join one shared ALB group and route by host: dev.event-platform.local, stage.event-platform.local, and prod.event-platform.local. Use the returned ALB hostname with the matching Host header until a real DNS zone is configured.
 - Application deployment uses the RDS master credentials for this learning deployment. For production, create a least-privilege application database user and store its credentials separately.
 - A successful Terraform plan does not prove AWS quota, AMI, add-on or service availability. Check these before apply.
