@@ -4,8 +4,8 @@ resource "aws_ecr_repository" "application" {
 
   name                 = "event-management-${each.key}"
   image_tag_mutability = "IMMUTABLE"
-  # This project provisions temporary environments; allow Terraform destroy
-  # to remove the environment repositories and their tagged images.
+
+  # Allow Terraform to delete temporary environment repositories and images.
   force_delete = true
 
   image_scanning_configuration {
@@ -50,9 +50,10 @@ resource "aws_ecr_lifecycle_policy" "application" {
         description  = "Retain the ten most recently pushed tagged images"
 
         selection = {
-          tagStatus   = "tagged"
-          countType   = "imageCountMoreThan"
-          countNumber = 10
+          tagStatus     = "tagged"
+          tagPrefixList = ["backend-", "frontend-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = 10
         }
 
         action = {
@@ -109,9 +110,10 @@ resource "aws_ecr_lifecycle_policy" "cfn_demo" {
         description  = "Retain the ten most recently pushed tagged images"
 
         selection = {
-          tagStatus   = "tagged"
-          countType   = "imageCountMoreThan"
-          countNumber = 10
+          tagStatus     = "tagged"
+          tagPrefixList = ["backend-", "frontend-"]
+          countType     = "imageCountMoreThan"
+          countNumber   = 10
         }
 
         action = {
