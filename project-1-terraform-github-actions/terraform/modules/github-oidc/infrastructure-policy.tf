@@ -334,6 +334,7 @@ data "aws_iam_policy_document" "eks_management" {
     actions = [
       "eks:DeleteCluster",
       "eks:DescribeCluster",
+      "eks:DescribeUpdate",
       "eks:UpdateClusterConfig",
       "eks:UpdateClusterVersion",
       "eks:TagResource",
