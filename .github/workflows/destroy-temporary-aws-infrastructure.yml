@@ -216,7 +216,7 @@ jobs:
           RUNNER_IP="$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
           python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$RUNNER_IP"
           RUNNER_CIDR="${RUNNER_IP}/32"
-          echo "TF_VAR_eks_public_access_cidrs=[\"$RUNNER_CIDR\"]" >> "$GITHUB_ENV"
+          export TF_VAR_eks_public_access_cidrs="[\"${RUNNER_CIDR}\"]"
 
           VPC_CONFIG="$(aws eks describe-cluster \
             --name "$CLUSTER_NAME" \
