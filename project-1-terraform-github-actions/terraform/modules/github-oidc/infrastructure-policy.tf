@@ -113,7 +113,8 @@ data "aws_iam_policy_document" "network_management" {
       "ec2:ReleaseAddress",
       "ec2:ReplaceRoute",
       "ec2:RevokeSecurityGroupEgress",
-      "ec2:RevokeSecurityGroupIngress"
+      "ec2:RevokeSecurityGroupIngress",
+      "ec2:RunInstances"
     ]
 
     resources = ["*"]
@@ -152,7 +153,8 @@ data "aws_iam_policy_document" "network_management" {
         "CreateSecurityGroup",
         "CreateSubnet",
         "CreateVpc",
-        "CreateVpcEndpoint"
+        "CreateVpcEndpoint",
+        "RunInstances"
       ]
     }
 
@@ -370,6 +372,29 @@ data "aws_iam_policy_document" "eks_management" {
       test     = "StringEquals"
       variable = "aws:RequestedRegion"
       values   = ["us-east-2"]
+    }
+  }
+
+  # -------------------------------------------------------
+  # PASS EKS NODE ROLE TO EKS
+  # -------------------------------------------------------
+
+  statement {
+    sid    = "PassProjectEKSNodeRole"
+    effect = "Allow"
+
+    actions = [
+      "iam:PassRole"
+    ]
+
+    resources = [
+      "arn:aws:iam::637131561898:role/cloud-native-event-platform-eks-node-role"
+    ]
+
+    condition {
+      test     = "StringEquals"
+      variable = "iam:PassedToService"
+      values   = ["eks.amazonaws.com"]
     }
   }
 
@@ -640,7 +665,8 @@ data "aws_iam_policy_document" "data_services_management" {
     ]
 
     resources = [
-      local.rds_instance_arn
+      local.rds_instance_arn,
+      local.rds_subnet_group_arn
     ]
 
     condition {
