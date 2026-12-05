@@ -17,6 +17,15 @@ locals {
     "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup"
   ]
 
+  # Exact project-managed IAM role ARNs requiring read access
+  eks_project_role_arns = [
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-eks-cluster-role",
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-eks-node-role",
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-vpc-cni-pod-identity",
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-ebs-csi-pod-identity",
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-alb-controller-pod-identity"
+  ]
+
   # Only the ALB Controller customer-managed policy is managed here
   alb_controller_policy_arn = "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-6-3"
 
@@ -86,6 +95,21 @@ data "aws_iam_policy_document" "iam_management" {
       local.eks_cluster_service_linked_role_arn,
       local.eks_nodegroup_service_linked_role_arn
     ]
+  }
+
+  # -------------------------------------------------------
+  # PROJECT IAM ROLE READ ACCESS
+  # -------------------------------------------------------
+
+  statement {
+    sid    = "ReadProjectIAMRoles"
+    effect = "Allow"
+
+    actions = [
+      "iam:GetRole"
+    ]
+
+    resources = local.eks_project_role_arns
   }
 
   # -------------------------------------------------------
