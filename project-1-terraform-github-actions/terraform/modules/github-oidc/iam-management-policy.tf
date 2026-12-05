@@ -13,7 +13,8 @@ locals {
     "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-eks-node-role",
     "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-vpc-cni-pod-identity",
     "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-ebs-csi-pod-identity",
-    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-alb-controller-pod-identity"
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-alb-controller-pod-identity",
+    "arn:aws:iam::${var.aws_account_id}:role/aws-service-role/eks-nodegroup.amazonaws.com/AWSServiceRoleForAmazonEKSNodegroup"
   ]
 
   # Only the ALB Controller customer-managed policy is managed here
