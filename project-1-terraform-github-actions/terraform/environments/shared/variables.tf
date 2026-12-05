@@ -35,7 +35,7 @@ variable "ubuntu_ami_id" {
 }
 
 variable "eks_public_access_cidrs" {
-  description = "Operator public IPv4 address in /32 CIDR notation."
+  description = "GitHub Actions runner public IPv4 address in /32 CIDR notation."
   type        = list(string)
 
   validation {
@@ -43,7 +43,7 @@ variable "eks_public_access_cidrs" {
       for cidr in var.eks_public_access_cidrs :
       can(cidrhost(cidr, 0)) && can(regex("/32$", cidr))
     ])
-    error_message = "Provide at least one valid IPv4 /32 CIDR for EKS public API access."
+    error_message = "Provide the GitHub Actions runner IPv4 address in /32 CIDR notation."
   }
 }
 

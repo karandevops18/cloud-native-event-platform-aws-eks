@@ -34,7 +34,6 @@ jobs:
       TF_INPUT: false
       TF_VAR_ubuntu_ami_id: ${{ vars.UBUNTU_AMI_ID }}
       TF_VAR_rds_engine_version: ${{ vars.RDS_ENGINE_VERSION }}
-      TF_VAR_eks_public_access_cidrs: '["${{ vars.EKS_PUBLIC_ACCESS_CIDRS }}"]'
 
     steps:
       - name: Checkout repository
@@ -49,6 +48,15 @@ jobs:
 
       - name: Verify AWS identity
         run: aws sts get-caller-identity
+      
+      - name: Allow GitHub Actions runner to access EKS API
+        shell: bash
+        run: |
+          set -euo pipefail
+          RUNNER_IP="$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
+          python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$RUNNER_IP"
+          echo "TF_VAR_eks_public_access_cidrs=[\"${RUNNER_IP}/32\"]" >> "$GITHUB_ENV"
+          echo "GitHub Actions runner IP: ${RUNNER_IP}/32"
 
       - name: Setup Terraform
         uses: hashicorp/setup-terraform@v3
