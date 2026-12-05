@@ -64,7 +64,7 @@ jobs:
       # -------------------------------
 
       - name: Scan Backend Image
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: event-platform-backend:${{ github.sha }}
           scan-type: image
@@ -74,7 +74,7 @@ jobs:
           exit-code: '1'
 
       - name: Scan Frontend Image
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@v0.36.0
         with:
           image-ref: event-platform-frontend:${{ github.sha }}
           scan-type: image
