@@ -57,10 +57,7 @@ data "aws_iam_policy_document" "iam_management" {
       "iam:CreateServiceLinkedRole"
     ]
 
-    resources = [
-      local.eks_cluster_service_linked_role_arn,
-      local.eks_nodegroup_service_linked_role_arn
-    ]
+    resources = ["*"]
 
     condition {
       test     = "StringEquals"
@@ -74,6 +71,24 @@ data "aws_iam_policy_document" "iam_management" {
   }
 
   # -------------------------------------------------------
+  # EKS SERVICE-LINKED ROLE READ ACCESS
+  # -------------------------------------------------------
+
+  statement {
+    sid    = "ReadEKSServiceLinkedRole"
+    effect = "Allow"
+
+    actions = [
+      "iam:GetRole"
+    ]
+
+    resources = [
+      local.eks_cluster_service_linked_role_arn,
+      local.eks_nodegroup_service_linked_role_arn
+    ]
+  }
+
+  # -------------------------------------------------------
   # PROJECT IAM ROLE MANAGEMENT
   # -------------------------------------------------------
 
@@ -84,7 +99,6 @@ data "aws_iam_policy_document" "iam_management" {
     actions = [
       "iam:CreateRole",
       "iam:DeleteRole",
-      "iam:GetRole",
       "iam:UpdateRole",
       "iam:UpdateAssumeRolePolicy",
       "iam:TagRole",
@@ -99,9 +113,6 @@ data "aws_iam_policy_document" "iam_management" {
 
   # -------------------------------------------------------
   # ENVIRONMENT ROLE INLINE POLICIES
-  # Permit the infra role to attach only the environment-specific
-  # ECR, EKS discovery and Secrets Manager permissions defined in
-  # the DEV/STAGE/PROD Terraform roots.
   # -------------------------------------------------------
 
   statement {
