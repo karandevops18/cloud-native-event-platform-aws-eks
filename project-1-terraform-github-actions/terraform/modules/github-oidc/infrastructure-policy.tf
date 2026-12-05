@@ -846,7 +846,9 @@ data "aws_iam_policy_document" "data_services_management" {
 
     resources = [
       local.eks_log_group_arn,
-      local.rds_log_group_arn
+      local.eks_log_group_arn_with_streams,
+      local.rds_log_group_arn,
+      local.rds_log_group_arn_with_streams
     ]
 
     condition {
