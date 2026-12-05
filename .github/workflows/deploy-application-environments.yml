@@ -55,19 +55,168 @@ jobs:
           terraform_version: 1.17.2
           terraform_wrapper: false
 
-      - name: Terraform Init
+      - name: Provision Environment with Temporary EKS API Access
+        shell: bash
         working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
-        run: terraform init -input=false
+        run: |
+          set -Eeuo pipefail
 
-      - name: Terraform Validate
-        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
-        run: terraform validate
+          CLUSTER_NAME="cloud-native-event-eks"
+          AWS_REGION="us-east-2"
 
-      - name: Terraform Plan
-        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
-        run: terraform plan -input=false -out=tfplan
+          echo "Detecting GitHub Actions runner public IP..."
+          RUNNER_IP="$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
+          RUNNER_CIDR="${RUNNER_IP}/32"
 
-      - name: Terraform Apply
-        if: ${{ inputs.apply }}
-        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
-        run: terraform apply -input=false -auto-approve tfplan
+          python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$RUNNER_IP"
+          echo "Runner CIDR: $RUNNER_CIDR"
+
+          echo "Reading current EKS endpoint configuration..."
+          VPC_CONFIG="$(aws eks describe-cluster \
+            --name "$CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query 'cluster.resourcesVpcConfig' \
+            --output json)"
+
+          ORIGINAL_CIDRS="$(jq -c '.publicAccessCidrs' <<< "$VPC_CONFIG")"
+          ENDPOINT_PUBLIC="$(jq -r '.endpointPublicAccess' <<< "$VPC_CONFIG")"
+          ENDPOINT_PRIVATE="$(jq -r '.endpointPrivateAccess' <<< "$VPC_CONFIG")"
+
+          UPDATED_CIDRS="$(jq -c --arg cidr "$RUNNER_CIDR" \
+            'if index($cidr) == null then . + [$cidr] else . end' \
+            <<< "$ORIGINAL_CIDRS")"
+
+          CIDR_CHANGE_REQUIRED=false
+          if [[ "$UPDATED_CIDRS" != "$ORIGINAL_CIDRS" ]]; then
+            CIDR_CHANGE_REQUIRED=true
+          fi
+
+          wait_for_update() {
+            local update_id="$1"
+            local status=""
+            local attempt
+
+            for attempt in $(seq 1 90); do
+              status="$(aws eks describe-update \
+                --name "$CLUSTER_NAME" \
+                --update-id "$update_id" \
+                --region "$AWS_REGION" \
+                --query 'update.status' \
+                --output text)"
+
+              echo "EKS update status: $status"
+
+              case "$status" in
+                Successful)
+                  return 0
+                  ;;
+                Failed|Cancelled)
+                  aws eks describe-update \
+                    --name "$CLUSTER_NAME" \
+                    --update-id "$update_id" \
+                    --region "$AWS_REGION" \
+                    --query 'update.errors' \
+                    --output json
+                  return 1
+                  ;;
+                *)
+                  sleep 10
+                  ;;
+              esac
+            done
+
+            echo "::error::Timed out waiting for EKS update $update_id"
+            return 1
+          }
+
+          update_vpc_config() {
+            local cidrs="$1"
+            local config_file="$2"
+            local response
+            local update_id
+
+            jq -n \
+              --argjson public "$ENDPOINT_PUBLIC" \
+              --argjson private "$ENDPOINT_PRIVATE" \
+              --argjson cidrs "$cidrs" \
+              '{
+                endpointPublicAccess: $public,
+                endpointPrivateAccess: $private,
+                publicAccessCidrs: $cidrs
+              }' > "$config_file"
+
+            if ! response="$(aws eks update-cluster-config \
+              --name "$CLUSTER_NAME" \
+              --region "$AWS_REGION" \
+              --resources-vpc-config "file://${config_file}" \
+              --output json)"; then
+              echo "::error::EKS update-cluster-config request failed."
+              return 1
+            fi
+
+            update_id="$(jq -r '.update.id // empty' <<< "$response")"
+            if [[ -z "$update_id" ]]; then
+              echo "::error::EKS update response did not contain an update ID."
+              return 1
+            fi
+
+            echo "Waiting for EKS update: $update_id"
+            wait_for_update "$update_id"
+          }
+
+          cleanup() {
+            local exit_code=$?
+
+            trap - EXIT
+            set +e
+
+            if [[ "$CIDR_CHANGE_REQUIRED" == "false" ]]; then
+              echo "No CIDR change was required. Skipping restoration."
+              exit "$exit_code"
+            fi
+
+            echo "Restoring original EKS public access CIDRs..."
+
+            if update_vpc_config \
+              "$ORIGINAL_CIDRS" \
+              "$RUNNER_TEMP/eks-vpc-config-restore.json"; then
+              echo "Original EKS public access CIDRs restored."
+              exit "$exit_code"
+            else
+              echo "::error::Failed to restore original EKS CIDRs. Manual recovery required."
+              exit 1
+            fi
+          }
+
+          trap cleanup EXIT
+
+          echo "Original CIDRs: $ORIGINAL_CIDRS"
+          echo "Temporary runner CIDR: $RUNNER_CIDR"
+
+          if [[ "$CIDR_CHANGE_REQUIRED" == "true" ]]; then
+            echo "Adding temporary GitHub runner access..."
+            update_vpc_config \
+              "$UPDATED_CIDRS" \
+              "$RUNNER_TEMP/eks-vpc-config-update.json"
+          else
+            echo "Runner CIDR is already present. No EKS update required."
+          fi
+
+          echo "EKS API access is ready."
+
+          echo "Initializing Terraform..."
+          terraform init -input=false
+
+          echo "Validating Terraform..."
+          terraform validate
+
+          echo "Generating Terraform plan..."
+          terraform plan -input=false -out=tfplan
+
+          if [[ "${{ inputs.apply }}" == "true" ]]; then
+            echo "Applying Terraform changes..."
+            terraform apply -input=false -auto-approve tfplan
+            echo "Environment provisioning completed."
+          else
+            echo "Apply disabled. Terraform plan completed without applying changes."
+          fi
