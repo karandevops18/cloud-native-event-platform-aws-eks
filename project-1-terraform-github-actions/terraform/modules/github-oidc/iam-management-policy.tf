@@ -91,10 +91,7 @@ data "aws_iam_policy_document" "iam_management" {
       "iam:GetRole"
     ]
 
-    resources = [
-      local.eks_cluster_service_linked_role_arn,
-      local.eks_nodegroup_service_linked_role_arn
-    ]
+    resources = ["*"]
   }
 
   # -------------------------------------------------------
