@@ -1,0 +1,329 @@
+name: Destroy Temporary AWS Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_destroy:
+        description: Type DESTROY to remove DEV, STAGE, PROD and shared AWS infrastructure
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: temporary-aws-infrastructure-destroy
+  cancel-in-progress: false
+
+jobs:
+  destroy-environments:
+    if: ${{ inputs.confirm_destroy == 'DESTROY' }}
+    name: Destroy ${{ matrix.environment }}
+    runs-on: ubuntu-latest
+    environment: infra
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        environment:
+          - dev
+          - stage
+          - prod
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using infra OIDC role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-infra
+          aws-region: us-east-2
+          role-session-name: TerraformEnvironmentDestroy
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Terraform Destroy with Temporary EKS API Access
+        shell: bash
+        working-directory: project-1-terraform-github-actions/terraform/environments/${{ matrix.environment }}
+        run: |
+          set -Eeuo pipefail
+
+          CLUSTER_NAME="cloud-native-event-eks"
+          AWS_REGION="us-east-2"
+
+          RUNNER_IP="$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
+          python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$RUNNER_IP"
+          RUNNER_CIDR="${RUNNER_IP}/32"
+
+          VPC_CONFIG="$(aws eks describe-cluster \
+            --name "$CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query 'cluster.resourcesVpcConfig' \
+            --output json)"
+
+          ORIGINAL_CIDRS="$(jq -c '.publicAccessCidrs' <<< "$VPC_CONFIG")"
+          ENDPOINT_PUBLIC="$(jq -r '.endpointPublicAccess' <<< "$VPC_CONFIG")"
+          ENDPOINT_PRIVATE="$(jq -r '.endpointPrivateAccess' <<< "$VPC_CONFIG")"
+
+          UPDATED_CIDRS="$(jq -c --arg cidr "$RUNNER_CIDR" \
+            'if index($cidr) == null then . + [$cidr] else . end' \
+            <<< "$ORIGINAL_CIDRS")"
+
+          CIDR_CHANGE_REQUIRED=false
+          if [[ "$UPDATED_CIDRS" != "$ORIGINAL_CIDRS" ]]; then
+            CIDR_CHANGE_REQUIRED=true
+          fi
+
+          wait_for_update() {
+            local update_id="$1"
+            local status=""
+            local attempt
+
+            for attempt in $(seq 1 90); do
+              status="$(aws eks describe-update \
+                --name "$CLUSTER_NAME" \
+                --update-id "$update_id" \
+                --region "$AWS_REGION" \
+                --query 'update.status' \
+                --output text)"
+
+              echo "EKS update status: $status"
+
+              case "$status" in
+                Successful) return 0 ;;
+                Failed|Cancelled)
+                  aws eks describe-update \
+                    --name "$CLUSTER_NAME" \
+                    --update-id "$update_id" \
+                    --region "$AWS_REGION" \
+                    --query 'update.errors' --output json
+                  return 1
+                  ;;
+                *) sleep 10 ;;
+              esac
+            done
+
+            echo "::error::Timed out waiting for EKS update $update_id"
+            return 1
+          }
+
+          update_cidrs() {
+            local cidrs="$1"
+            local config_file="$2"
+            local response
+            local update_id
+
+            jq -n \
+              --argjson public "$ENDPOINT_PUBLIC" \
+              --argjson private "$ENDPOINT_PRIVATE" \
+              --argjson cidrs "$cidrs" \
+              '{endpointPublicAccess:$public,endpointPrivateAccess:$private,publicAccessCidrs:$cidrs}' \
+              > "$config_file"
+
+            response="$(aws eks update-cluster-config \
+              --name "$CLUSTER_NAME" \
+              --region "$AWS_REGION" \
+              --resources-vpc-config "file://${config_file}" \
+              --output json)"
+
+            update_id="$(jq -r '.update.id' <<< "$response")"
+            wait_for_update "$update_id"
+          }
+
+          cleanup() {
+            local exit_code=$?
+            trap - EXIT
+            set +e
+
+            if [[ "$CIDR_CHANGE_REQUIRED" == "false" ]]; then
+              echo "No CIDR change required; skipping restoration."
+              exit "$exit_code"
+            fi
+
+            echo "Restoring original EKS public access CIDRs..."
+            if update_cidrs "$ORIGINAL_CIDRS" "$RUNNER_TEMP/restore-vpc-config.json"; then
+              echo "Original EKS CIDRs restored."
+              exit "$exit_code"
+            fi
+
+            echo "::error::CIDR restoration failed. Manual recovery required."
+            exit 1
+          }
+
+          trap cleanup EXIT
+
+          if [[ "$CIDR_CHANGE_REQUIRED" == "true" ]]; then
+            echo "Temporarily allowing GitHub runner $RUNNER_CIDR"
+            update_cidrs "$UPDATED_CIDRS" "$RUNNER_TEMP/temporary-vpc-config.json"
+          fi
+
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve
+          echo "${{ matrix.environment }} environment resources destroyed."
+
+  destroy-shared-infrastructure:
+    if: ${{ inputs.confirm_destroy == 'DESTROY' }}
+    name: Destroy Shared Infrastructure
+    needs: destroy-environments
+    runs-on: ubuntu-latest
+    environment: infra
+
+    defaults:
+      run:
+        working-directory: project-1-terraform-github-actions/terraform/environments/shared
+
+    env:
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+      TF_VAR_ubuntu_ami_id: ${{ vars.UBUNTU_AMI_ID }}
+      TF_VAR_rds_engine_version: ${{ vars.RDS_ENGINE_VERSION }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Configure AWS credentials using infra OIDC role
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-infra
+          aws-region: us-east-2
+          role-session-name: TerraformSharedInfrastructureDestroy
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: 1.17.2
+          terraform_wrapper: false
+
+      - name: Terraform Destroy with Temporary EKS API Access
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          CLUSTER_NAME="cloud-native-event-eks"
+          AWS_REGION="us-east-2"
+
+          RUNNER_IP="$(curl -4fsS https://checkip.amazonaws.com | tr -d '[:space:]')"
+          python3 -c 'import ipaddress,sys; ipaddress.IPv4Address(sys.argv[1])' "$RUNNER_IP"
+          RUNNER_CIDR="${RUNNER_IP}/32"
+          echo "TF_VAR_eks_public_access_cidrs=[\"$RUNNER_CIDR\"]" >> "$GITHUB_ENV"
+
+          VPC_CONFIG="$(aws eks describe-cluster \
+            --name "$CLUSTER_NAME" \
+            --region "$AWS_REGION" \
+            --query 'cluster.resourcesVpcConfig' \
+            --output json)"
+
+          ORIGINAL_CIDRS="$(jq -c '.publicAccessCidrs' <<< "$VPC_CONFIG")"
+          ENDPOINT_PUBLIC="$(jq -r '.endpointPublicAccess' <<< "$VPC_CONFIG")"
+          ENDPOINT_PRIVATE="$(jq -r '.endpointPrivateAccess' <<< "$VPC_CONFIG")"
+
+          UPDATED_CIDRS="$(jq -c --arg cidr "$RUNNER_CIDR" \
+            'if index($cidr) == null then . + [$cidr] else . end' \
+            <<< "$ORIGINAL_CIDRS")"
+
+          CIDR_CHANGE_REQUIRED=false
+          if [[ "$UPDATED_CIDRS" != "$ORIGINAL_CIDRS" ]]; then
+            CIDR_CHANGE_REQUIRED=true
+          fi
+
+          wait_for_update() {
+            local update_id="$1"
+            local status=""
+            local attempt
+
+            for attempt in $(seq 1 90); do
+              status="$(aws eks describe-update \
+                --name "$CLUSTER_NAME" \
+                --update-id "$update_id" \
+                --region "$AWS_REGION" \
+                --query 'update.status' --output text)"
+
+              echo "EKS update status: $status"
+
+              case "$status" in
+                Successful) return 0 ;;
+                Failed|Cancelled)
+                  aws eks describe-update \
+                    --name "$CLUSTER_NAME" \
+                    --update-id "$update_id" \
+                    --region "$AWS_REGION" \
+                    --query 'update.errors' --output json
+                  return 1
+                  ;;
+                *) sleep 10 ;;
+              esac
+            done
+
+            echo "::error::Timed out waiting for EKS update $update_id"
+            return 1
+          }
+
+          update_cidrs() {
+            local cidrs="$1"
+            local config_file="$2"
+            local response
+            local update_id
+
+            jq -n \
+              --argjson public "$ENDPOINT_PUBLIC" \
+              --argjson private "$ENDPOINT_PRIVATE" \
+              --argjson cidrs "$cidrs" \
+              '{endpointPublicAccess:$public,endpointPrivateAccess:$private,publicAccessCidrs:$cidrs}' \
+              > "$config_file"
+
+            response="$(aws eks update-cluster-config \
+              --name "$CLUSTER_NAME" \
+              --region "$AWS_REGION" \
+              --resources-vpc-config "file://${config_file}" \
+              --output json)"
+
+            update_id="$(jq -r '.update.id' <<< "$response")"
+            wait_for_update "$update_id"
+          }
+
+          cleanup() {
+            local exit_code=$?
+            trap - EXIT
+            set +e
+
+            if ! aws eks describe-cluster --name "$CLUSTER_NAME" --region "$AWS_REGION" >/dev/null 2>&1; then
+              echo "EKS cluster no longer exists; CIDR restoration is not applicable."
+              exit "$exit_code"
+            fi
+
+            if [[ "$CIDR_CHANGE_REQUIRED" == "false" ]]; then
+              echo "No CIDR change required; skipping restoration."
+              exit "$exit_code"
+            fi
+
+            echo "Restoring original EKS public access CIDRs..."
+            if update_cidrs "$ORIGINAL_CIDRS" "$RUNNER_TEMP/restore-vpc-config.json"; then
+              echo "Original EKS CIDRs restored."
+              exit "$exit_code"
+            fi
+
+            echo "::error::CIDR restoration failed. Manual recovery required."
+            exit 1
+          }
+
+          trap cleanup EXIT
+
+          if [[ "$CIDR_CHANGE_REQUIRED" == "true" ]]; then
+            echo "Temporarily allowing GitHub runner $RUNNER_CIDR"
+            update_cidrs "$UPDATED_CIDRS" "$RUNNER_TEMP/temporary-vpc-config.json"
+          fi
+
+          terraform init -input=false
+          terraform destroy -input=false -auto-approve
+          echo "Shared AWS infrastructure destroyed."
