@@ -67,6 +67,7 @@ variable "terraform_state_keys" {
   type        = set(string)
 
   default = [
+    "cloud-native-event-platform/github-oidc/terraform.tfstate",
     "cloud-native-event-platform/shared/terraform.tfstate",
     "cloud-native-event-platform/dev/terraform.tfstate",
     "cloud-native-event-platform/stage/terraform.tfstate",

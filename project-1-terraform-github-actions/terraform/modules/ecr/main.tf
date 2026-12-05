@@ -4,7 +4,9 @@ resource "aws_ecr_repository" "application" {
 
   name                 = "event-management-${each.key}"
   image_tag_mutability = "IMMUTABLE"
-  force_delete         = false
+  # This project provisions temporary environments; allow Terraform destroy
+  # to remove the environment repositories and their tagged images.
+  force_delete = true
 
   image_scanning_configuration {
     scan_on_push = var.enable_image_scanning

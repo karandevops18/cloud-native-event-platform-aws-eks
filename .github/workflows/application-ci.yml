@@ -3,6 +3,16 @@ name: Application CI - Build, Scan and Push to ECR
 
 on:
   workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target application environment"
+        required: true
+        type: choice
+        options:
+          - dev
+          - stage
+          - prod
+        default: dev
 
 permissions:
   contents: read
@@ -10,13 +20,15 @@ permissions:
 
 env:
   AWS_REGION: us-east-2
-  ECR_REPOSITORY: event-management-dev
 
 jobs:
   build-scan-push:
     name: Build, Security Scan and ECR Push
     runs-on: ubuntu-latest
-    environment: dev
+    environment: ${{ inputs.environment }}
+
+    env:
+      ECR_REPOSITORY: event-management-${{ inputs.environment }}
 
     steps:
       - name: Checkout Source
@@ -78,7 +90,7 @@ jobs:
       - name: Configure AWS Credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-dev
+          role-to-assume: arn:aws:iam::637131561898:role/cloud-native-event-platform-github-actions-${{ inputs.environment }}
           aws-region: ${{ env.AWS_REGION }}
           role-session-name: ApplicationCIPipeline
 
@@ -97,7 +109,7 @@ jobs:
       - name: Push Backend Image
         env:
           REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: backend-${{ github.sha }}-${{ github.run_id }}
+          IMAGE_TAG: backend-${{ github.sha }}
         run: |
           docker tag event-platform-backend:${{ github.sha }} \
             "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
@@ -107,9 +119,23 @@ jobs:
       - name: Push Frontend Image
         env:
           REGISTRY: ${{ steps.ecr-login.outputs.registry }}
-          IMAGE_TAG: frontend-${{ github.sha }}-${{ github.run_id }}
+          IMAGE_TAG: frontend-${{ github.sha }}
         run: |
           docker tag event-platform-frontend:${{ github.sha }} \
             "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
 
           docker push "$REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG"
+
+      - name: Publish deployment image references
+        shell: bash
+        run: |
+          {
+            echo "### Application images pushed"
+            echo ""
+            echo "- Environment: ${{ inputs.environment }}"
+            echo "- Source commit SHA: ${{ github.sha }}"
+            echo "- Backend: ${{ steps.ecr-login.outputs.registry }}/$ECR_REPOSITORY:backend-${{ github.sha }}"
+            echo "- Frontend: ${{ steps.ecr-login.outputs.registry }}/$ECR_REPOSITORY:frontend-${{ github.sha }}"
+            echo ""
+            echo "Use the full source commit SHA above as the image_tag input in Deploy Application to Amazon EKS."
+          } >> "$GITHUB_STEP_SUMMARY"

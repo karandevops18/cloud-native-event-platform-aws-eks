@@ -101,6 +101,37 @@ resource "aws_iam_role_policy" "dev_ecr_push" {
 # EKS Access Entry - DEV GitHub Actions Role
 # ---------------------------------------------------------
 
+
+# DEV runtime access to shared RDS credentials and EKS metadata.
+resource "aws_iam_role_policy" "dev_runtime_access" {
+  name = "${var.project_name}-dev-runtime-access"
+  role = local.dev_role_name
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid      = "ReadSharedRDSMasterSecret"
+        Effect   = "Allow"
+        Action   = ["secretsmanager:GetSecretValue"]
+        Resource = data.terraform_remote_state.shared.outputs.rds_secret_arn
+      },
+      {
+        Sid      = "DescribeSharedEKSCluster"
+        Effect   = "Allow"
+        Action   = ["eks:DescribeCluster"]
+        Resource = data.terraform_remote_state.shared.outputs.eks_cluster_arn
+      },
+      {
+        Sid      = "DescribeSharedRDSInstance"
+        Effect   = "Allow"
+        Action   = ["rds:DescribeDBInstances"]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
 resource "aws_eks_access_entry" "dev" {
   cluster_name      = local.eks_cluster_name
   principal_arn     = local.dev_role_arn
@@ -178,7 +209,8 @@ resource "kubernetes_role_v1" "dev_deployer" {
       "pods",
       "services",
       "configmaps",
-      "events"
+      "events",
+      "secrets"
     ]
 
     verbs = [

@@ -1,5 +1,12 @@
 
 locals {
+  # Environment GitHub Actions roles whose inline permissions are provisioned by
+  # the DEV, STAGE and PROD Terraform roots.
+  github_environment_role_arns = [
+    for environment in ["dev", "stage", "prod"] :
+    "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-github-actions-${environment}"
+  ]
+
   # Exact EKS service role ARNs managed by this policy
   eks_managed_role_arns = [
     "arn:aws:iam::${var.aws_account_id}:role/${var.project_name}-eks-cluster-role",
@@ -10,7 +17,7 @@ locals {
   ]
 
   # Only the ALB Controller customer-managed policy is managed here
-  alb_controller_policy_arn = "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-7-0"
+  alb_controller_policy_arn = "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-6-3"
 
   # Approved policies attachable to EKS service roles
   approved_role_policy_arns = [
@@ -19,7 +26,7 @@ locals {
     "arn:aws:iam::aws:policy/AmazonEC2ContainerRegistryPullOnly",
     "arn:aws:iam::aws:policy/AmazonEKS_CNI_Policy",
     "arn:aws:iam::aws:policy/AmazonEBSCSIDriverPolicyV2",
-    "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-7-0"
+    "arn:aws:iam::${var.aws_account_id}:policy/${var.project_name}-alb-controller-v3-6-3"
   ]
 
   # Exact roles allowed for iam:PassRole
@@ -87,6 +94,27 @@ data "aws_iam_policy_document" "iam_management" {
     ]
 
     resources = local.eks_managed_role_arns
+  }
+
+  # -------------------------------------------------------
+  # ENVIRONMENT ROLE INLINE POLICIES
+  # Permit the infra role to attach only the environment-specific
+  # ECR, EKS discovery and Secrets Manager permissions defined in
+  # the DEV/STAGE/PROD Terraform roots.
+  # -------------------------------------------------------
+
+  statement {
+    sid    = "ManageEnvironmentRoleInlinePolicies"
+    effect = "Allow"
+
+    actions = [
+      "iam:PutRolePolicy",
+      "iam:DeleteRolePolicy",
+      "iam:GetRolePolicy",
+      "iam:ListRolePolicies"
+    ]
+
+    resources = local.github_environment_role_arns
   }
 
   # -------------------------------------------------------

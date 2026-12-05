@@ -76,6 +76,88 @@ jobs:
             exit 1
           }
 
+      - name: Verify Ubuntu EKS AMI metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          AMI_DATA="$(aws ec2 describe-images \
+            --region us-east-2 \
+            --image-ids "$TF_VAR_ubuntu_ami_id" \
+            --query 'Images[0].[OwnerId,State,Architecture,Name]' \
+            --output text)"
+
+          read -r AMI_OWNER AMI_STATE AMI_ARCH AMI_NAME <<< "$AMI_DATA"
+
+          [[ "$AMI_OWNER" == "099720109477" ]] || {
+            echo "AMI is not owned by Canonical: $AMI_OWNER"
+            exit 1
+          }
+          [[ "$AMI_STATE" == "available" ]] || {
+            echo "AMI is not available: $AMI_STATE"
+            exit 1
+          }
+          [[ "$AMI_ARCH" == "x86_64" ]] || {
+            echo "Expected x86_64 AMI, received: $AMI_ARCH"
+            exit 1
+          }
+          [[ "$AMI_NAME" == *eks* && "$AMI_NAME" == *1.37* ]] || {
+            echo "AMI name must identify an EKS-optimized Kubernetes 1.37 image: $AMI_NAME"
+            exit 1
+          }
+
+          echo "AMI metadata checks passed: $AMI_NAME"
+
+      - name: Verify PostgreSQL engine version in target region
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          MATCH_COUNT="$(aws rds describe-db-engine-versions \
+            --region us-east-2 \
+            --engine postgres \
+            --engine-version "$TF_VAR_rds_engine_version" \
+            --query 'length(DBEngineVersions)' \
+            --output text)"
+
+          [[ "$MATCH_COUNT" -gt 0 ]] || {
+            echo "PostgreSQL version $TF_VAR_rds_engine_version is not available in us-east-2."
+            exit 1
+          }
+
+          echo "PostgreSQL engine version is available: $TF_VAR_rds_engine_version"
+
+      - name: Verify pinned EKS add-on versions
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          check_addon_version() {
+            local addon_name="$1"
+            local expected_version="$2"
+
+            local available
+            available="$(aws eks describe-addon-versions \
+              --region us-east-2 \
+              --kubernetes-version 1.37 \
+              --addon-name "$addon_name" \
+              --output json | jq -r --arg version "$expected_version" \
+              '[.addons[].addonVersions[].addonVersion] | any(. == $version)')"
+
+            [[ "$available" == "true" ]] || {
+              echo "Unsupported add-on version for Kubernetes 1.37: $addon_name $expected_version"
+              exit 1
+            }
+
+            echo "Verified $addon_name $expected_version"
+          }
+
+          check_addon_version vpc-cni v1.22.4-eksbuild.14
+          check_addon_version coredns v1.14.7-eksbuild.35
+          check_addon_version kube-proxy v1.37.0-eksbuild.39
+          check_addon_version aws-ebs-csi-driver v1.69.0-eksbuild.1
+          check_addon_version eks-pod-identity-agent v1.4.1-eksbuild.3
+
       - name: Terraform Init
         run: terraform init -input=false
 
@@ -88,3 +170,40 @@ jobs:
       - name: Terraform Apply
         if: ${{ inputs.apply }}
         run: terraform apply -input=false -auto-approve tfplan
+
+      - name: Setup Helm
+        if: ${{ inputs.apply }}
+        uses: azure/setup-helm@v4
+        with:
+          version: v3.17.3
+
+      - name: Install AWS Load Balancer Controller
+        if: ${{ inputs.apply }}
+        working-directory: .
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          aws eks update-kubeconfig \
+            --region us-east-2 \
+            --name cloud-native-event-eks
+
+          kubectl create serviceaccount aws-load-balancer-controller \
+            --namespace kube-system \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+          helm repo add eks https://aws.github.io/eks-charts
+          helm repo update eks
+
+          helm upgrade --install aws-load-balancer-controller \
+            eks/aws-load-balancer-controller \
+            --namespace kube-system \
+            --version 3.6.3 \
+            --set clusterName=cloud-native-event-eks \
+            --set region=us-east-2 \
+            --set serviceAccount.create=false \
+            --set serviceAccount.name=aws-load-balancer-controller \
+            --wait --timeout 10m
+
+          kubectl rollout status deployment/aws-load-balancer-controller \
+            --namespace kube-system --timeout=5m
